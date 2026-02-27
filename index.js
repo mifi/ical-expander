@@ -64,8 +64,10 @@ class IcalExpander {
       const exdates = [];
 
       event.component.getAllProperties('exdate').forEach((exdateProp) => {
-        const exdate = exdateProp.getFirstValue();
-        exdates.push(exdate.toJSDate().getTime());
+        const exdateValues = exdateProp.getValues();
+        exdateValues.forEach((exdate) => {
+          exdates.push(exdate.toJSDate().getTime());
+        });
       });
 
       // Recurring event is handled differently
