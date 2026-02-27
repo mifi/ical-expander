@@ -17,6 +17,7 @@ const recurIcs = fs.readFileSync(path.join(__dirname, 'recur.ics'), 'utf-8');
 const invalidDates = fs.readFileSync(path.join(__dirname, 'invalid_dates.ics'), 'utf-8');
 const betweenTestCalendar = fs.readFileSync(path.join(__dirname, 'between_dates.ics'), 'utf-8');
 const allDayEventCalendar = fs.readFileSync(path.join(__dirname, 'all-day.ics'), 'utf-8');
+const commaSeparatedExdateIcs = fs.readFileSync(path.join(__dirname, 'comma-separated-exdate.ics'), 'utf-8');
 
 it('should show first date', function () {
   const events = new IcalExpander({ ics: icaljsIssue257 })
@@ -120,4 +121,33 @@ it('should support open ended limits', function () {
 
   // events.events.forEach(e => console.log(e.summary, e.uid));
   // events.occurrences.forEach(o => console.log(o.item.summary, o.item.uid));
+});
+
+it('should handle comma-separated EXDATE properly', function () {
+  const events = new IcalExpander({ ics: commaSeparatedExdateIcs })
+    .between(new Date('2025-05-01T00:00:00.000Z'), new Date('2026-01-31T00:00:00.000Z'));
+
+  const occurrenceDates = events.occurrences.map(occurrence => occurrence.startDate.toJSDate().toISOString().substring(0, 10));
+  
+  const excludedDates = [
+    '2025-09-28', // 4th Sunday of September
+    '2025-11-22', // 4th Sunday of November  
+    '2025-11-23', // Day after 4th Sunday of November
+    '2025-12-28'  // 4th Sunday of December
+  ];
+
+  excludedDates.forEach(excludedDate => {
+    assert.ok(
+      !occurrenceDates.includes(excludedDate),
+      `Excluded date ${excludedDate} should not appear in occurrences but was found`
+    );
+  });
+
+  assert.ok(events.occurrences.length > 0, 'Should have some occurrences for non-excluded dates');
+
+  assert.equal(events.events.length, 0, 'Should have no standalone events for this recurring event');
+
+  events.occurrences.forEach(occurrence => {
+    assert.equal(occurrence.item.summary, ' Text Event', 'All occurrences should have correct summary');
+  });
 });
