@@ -31,21 +31,18 @@ class IcalExpander {
   }
 
   between(after, before) {
+    const afterTime = after && after.getTime();
+
     function isEventWithinRange(startTime, endTime) {
-      return (!after || endTime >= after.getTime()) &&
-      (!before || startTime <= before.getTime());
+      // DTEND is exclusive. An instantaneous event still occurs at its start.
+      const overlapsLowerBound = !after || endTime > afterTime ||
+        (startTime === endTime && startTime === afterTime);
+      return overlapsLowerBound && (!before || startTime <= before.getTime());
     }
 
     function getTimes(eventOrOccurrence) {
       const startTime = eventOrOccurrence.startDate.toJSDate().getTime();
-      let endTime = eventOrOccurrence.endDate.toJSDate().getTime();
-
-      // If it is an all day event, the end date is set to 00:00 of the next day
-      // So we need to make it be 23:59:59 to compare correctly with the given range
-      if (eventOrOccurrence.endDate.isDate && (endTime > startTime)) {
-        endTime -= 1;
-      }
-
+      const endTime = eventOrOccurrence.endDate.toJSDate().getTime();
       return { startTime, endTime };
     }
 
