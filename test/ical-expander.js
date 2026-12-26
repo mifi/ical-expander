@@ -121,3 +121,53 @@ it('should support open ended limits', function () {
   // events.events.forEach(e => console.log(e.summary, e.uid));
   // events.occurrences.forEach(o => console.log(o.item.summary, o.item.uid));
 });
+
+function calendarWithTimezone(offset, recurrence = '') {
+  return `BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Example//Calendar//EN
+BEGIN:VTIMEZONE
+TZID:Custom/Office
+BEGIN:STANDARD
+DTSTART:19700101T000000
+TZOFFSETFROM:${offset}
+TZOFFSETTO:${offset}
+END:STANDARD
+END:VTIMEZONE
+BEGIN:VEVENT
+UID:office-meeting
+DTSTAMP:20260301T000000Z
+DTSTART;TZID=Custom/Office:20260401T090000
+DTEND;TZID=Custom/Office:20260401T100000
+${recurrence}END:VEVENT
+END:VCALENDAR`;
+}
+
+it('should apply the embedded timezone when querying event times', function () {
+  const calendar = new IcalExpander({ ics: calendarWithTimezone('+0530') });
+  const { events } = calendar.between(
+    new Date('2026-04-01T03:30:00Z'),
+    new Date('2026-04-01T04:29:59Z'));
+
+  assert.equal(events.length, 1);
+  assert.equal(events[0].startDate.toJSDate().toISOString(), '2026-04-01T03:30:00.000Z');
+  assert.equal(events[0].endDate.toJSDate().toISOString(), '2026-04-01T04:30:00.000Z');
+});
+
+it('should keep identically named timezone definitions scoped to each calendar', function () {
+  const east = new IcalExpander({ ics: calendarWithTimezone('+0530') });
+  const west = new IcalExpander({ ics: calendarWithTimezone('-0400') });
+
+  assert.equal(east.all().events[0].startDate.toJSDate().toISOString(), '2026-04-01T03:30:00.000Z');
+  assert.equal(west.all().events[0].startDate.toJSDate().toISOString(), '2026-04-01T13:00:00.000Z');
+});
+
+it('should apply the embedded timezone to recurring starts and excluded dates', function () {
+  const recurrence = 'RRULE:FREQ=DAILY;COUNT=3\nEXDATE;TZID=Custom/Office:20260402T090000\n';
+  const calendar = new IcalExpander({ ics: calendarWithTimezone('+0530', recurrence) });
+
+  assert.deepEqual(calendar.all().occurrences.map(o => o.startDate.toJSDate().toISOString()), [
+    '2026-04-01T03:30:00.000Z',
+    '2026-04-03T03:30:00.000Z',
+  ]);
+});

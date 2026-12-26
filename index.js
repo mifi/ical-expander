@@ -7,6 +7,21 @@ const ICAL = require('ical.js');
 // See also https://github.com/mozilla-comm/ical.js/issues/195
 const timezones = require('./zones-compiled.json');
 
+function applyCalendarTimezones(component, zones) {
+  component.getAllProperties().forEach((property) => {
+    const zone = zones.get(property.getParameter('tzid'));
+    if (!zone || property.type !== 'date-time') return;
+
+    property.getValues().forEach((time) => {
+      if (time.zone !== ICAL.Timezone.utcTimezone) {
+        // Interpret the existing wall time in the embedded zone, not a conversion
+        // from the floating time or bundled zone that ical.js selected.
+        time.fromData(undefined, zone);
+      }
+    });
+  });
+}
+
 class IcalExpander {
   constructor(opts) {
     this.maxIterations = opts.maxIterations != null ? opts.maxIterations : 1000;
@@ -14,7 +29,29 @@ class IcalExpander {
 
     this.jCalData = ICAL.parse(opts.ics);
     this.component = new ICAL.Component(this.jCalData);
-    this.events = this.component.getAllSubcomponents('vevent').map(vevent => new ICAL.Event(vevent));
+
+    // Use VTIMEZONE definitions only for this calendar; the same TZID may
+    // identify different observances in a different calendar.
+    const zones = new Map();
+    this.component.getAllSubcomponents('vtimezone').forEach((vtimezone) => {
+      const tzid = vtimezone.getFirstPropertyValue('tzid');
+      if (tzid) zones.set(tzid, new ICAL.Timezone(vtimezone));
+    });
+
+    let components = this.component.getAllSubcomponents('vevent');
+    if (zones.size) {
+      // Resolve all event times before ICAL.Event indexes recurrence exceptions.
+      components = components.filter((component) => {
+        try {
+          applyCalendarTimezones(component, zones);
+          return true;
+        } catch (err) {
+          if (!this.skipInvalidDates) throw err;
+          return false;
+        }
+      });
+    }
+    this.events = components.map(vevent => new ICAL.Event(vevent));
 
     if (this.skipInvalidDates) {
       this.events = this.events.filter((evt) => {
