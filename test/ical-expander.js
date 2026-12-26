@@ -17,6 +17,7 @@ const recurIcs = fs.readFileSync(path.join(__dirname, 'recur.ics'), 'utf-8');
 const invalidDates = fs.readFileSync(path.join(__dirname, 'invalid_dates.ics'), 'utf-8');
 const betweenTestCalendar = fs.readFileSync(path.join(__dirname, 'between_dates.ics'), 'utf-8');
 const allDayEventCalendar = fs.readFileSync(path.join(__dirname, 'all-day.ics'), 'utf-8');
+const endpointCalendar = fs.readFileSync(path.join(__dirname, 'non-inclusive-end.ics'), 'utf-8');
 
 it('should show first date', function () {
   const events = new IcalExpander({ ics: icaljsIssue257 })
@@ -120,4 +121,31 @@ it('should support open ended limits', function () {
 
   // events.events.forEach(e => console.log(e.summary, e.uid));
   // events.occurrences.forEach(o => console.log(o.item.summary, o.item.uid));
+});
+
+it('should exclude a timed event whose end equals the lower range boundary', function () {
+  const expander = new IcalExpander({ ics: endpointCalendar });
+  const end = new Date('2026-12-26T10:00:00.000Z');
+  const lastMillisecond = new Date(end.getTime() - 1);
+
+  assert.deepEqual(expander.between(end, end).events.map(e => e.uid), ['instant', 'all-day']);
+  assert.deepEqual(expander.between(lastMillisecond, lastMillisecond).events.map(e => e.uid), ['timed', 'all-day']);
+});
+
+it('should exclude recurring occurrences whose end equals the lower range boundary', function () {
+  const expander = new IcalExpander({ ics: endpointCalendar });
+  const end = new Date('2026-12-27T10:00:00.000Z');
+  const lastMillisecond = new Date(end.getTime() - 1);
+
+  assert.equal(expander.between(end, end).occurrences.length, 0);
+  assert.equal(expander.between(lastMillisecond, lastMillisecond).occurrences.length, 1);
+});
+
+it('should include the final millisecond of an all-day event, but not midnight', function () {
+  const expander = new IcalExpander({ ics: endpointCalendar });
+  const end = new Date('2026-12-27T00:00:00.000Z');
+  const lastMillisecond = new Date(end.getTime() - 1);
+
+  assert.equal(expander.between(end, end).events.length, 0);
+  assert.deepEqual(expander.between(lastMillisecond, lastMillisecond).events.map(e => e.uid), ['all-day']);
 });
